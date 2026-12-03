@@ -785,7 +785,7 @@
                 "minLength": 1,
                 "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$"
               },
-              "description": "Hostnames allowed in upstream Location headers followed by @handle_redirect. Letters, digits, hyphens, and dots only (no quotes/spaces/semicolons). Default deny; empty list rejects all redirects. Setting the key replaces chart defaults (arrays are not merged)."
+              "description": "Hostnames allowed in upstream Location headers followed by @handle_redirect. Empty disables host filtering (allow all). A concrete host list enables default-deny. Items are hostnames (letters, digits, hyphens, dots). Setting the key replaces the full list (arrays are not merged)."
             },
             "size": {
               "type": "integer",

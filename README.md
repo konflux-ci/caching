@@ -174,7 +174,7 @@ helm install caching ./caching --set squid.enabled=true --set nginx.enabled=true
 | `nginx.enabled` | `false` | Deploy NGINX reverse proxy |
 | `nginx.upstream.url` | `""` | Upstream URL; empty uses the chart test backend when `test.enabled=true` |
 | `nginx.cache.allowList` | `[]` | Regex paths to cache; empty enables pass-through only |
-| `nginx.cache.redirectAllowHosts` | Nexus S3 primary+DR + `storage.googleapis.com` | Hosts allowed as `@handle_redirect` targets; empty denies all redirects; overrides replace the full list |
+| `nginx.cache.redirectAllowHosts` | `[]` | Opt-in `@handle_redirect` host allow-list; empty allows all; a host list enables default-deny; overrides replace the full list |
 | `squid.namespace` | `"squid-proxy"` | Namespace for Squid proxy components |
 | `nginx.namespace` | `"nginx-proxy"` | Namespace for NGINX reverse proxy components |
 | `test.namespace` | `"caching-test"` | Namespace for Helm test, test-server, mirrord, service account, and RBAC resources |

@@ -375,7 +375,7 @@ var _ = Describe("Helm Template Nginx Configuration", func() {
 			Expect(configMap).To(ContainSubstring(`add_header X-Cache-Status "BYPASS" always`), "subFilter locations should report BYPASS cache status")
 		})
 
-		It("should render @handle_redirect when allowList has entries", func() {
+		It("should render @handle_redirect without host filter when redirectAllowHosts is default empty", func() {
 			output, err := renderNginxTemplate(testhelpers.HelmValues{
 				Nginx: &testhelpers.NginxValues{
 					Enabled: true,
@@ -395,23 +395,17 @@ var _ = Describe("Helm Template Nginx Configuration", func() {
 			Expect(configMap).To(ContainSubstring("set $redirect_url $upstream_http_location"), "Should capture redirect URL")
 			Expect(configMap).To(ContainSubstring("proxy_ssl_server_name on"), "Should enable SNI for redirect targets")
 			Expect(configMap).To(ContainSubstring(`proxy_cache_key "$scheme$host$request_uri"`), "Should cache on original request URI")
-			Expect(configMap).To(ContainSubstring("map $upstream_http_location $redirect_denied"),
-				"Should render redirect allow-list map")
-			Expect(configMap).To(ContainSubstring("if ($redirect_denied)"),
-				"Should guard @handle_redirect with redirect_denied")
-			Expect(configMap).To(ContainSubstring("return 502"),
-				"Should return 502 for denied redirect targets")
-			Expect(configMap).To(ContainSubstring(`sonatype-repo-use1-p-red-hat-primary\.s3\.amazonaws\.com`),
-				"Defaults should allow Red Hat Nexus primary S3 host")
-			Expect(configMap).To(ContainSubstring(`sonatype-repo-usw2-p-red-hat-dr\.s3\.amazonaws\.com`),
-				"Defaults should allow Red Hat Nexus DR S3 host")
-			Expect(configMap).To(ContainSubstring(`storage\.googleapis\.com`),
-				"Defaults should allow Go module proxy ZIP CDN host")
-			Expect(configMap).NotTo(ContainSubstring(`sonatype-repo-use1-p-other-tenant-primary\.s3\.amazonaws\.com`),
-				"Should not allow an unrelated tenant S3 host by default")
+			Expect(configMap).NotTo(ContainSubstring("map $upstream_http_location $redirect_denied"),
+				"Empty redirectAllowHosts should not render a host allow-list map")
+			Expect(configMap).NotTo(ContainSubstring("if ($redirect_denied)"),
+				"Empty redirectAllowHosts should not guard @handle_redirect")
+			Expect(configMap).NotTo(ContainSubstring(`sonatype-repo-use1-p-red-hat-primary\.s3\.amazonaws\.com`),
+				"Chart defaults must not bake in Red Hat Nexus S3 hosts")
+			Expect(configMap).NotTo(ContainSubstring(`storage\.googleapis\.com`),
+				"Chart defaults must not bake in GCS redirect hosts")
 		})
 
-		It("should render custom redirectAllowHosts instead of defaults when set", func() {
+		It("should render redirectAllowHosts allow-list when hosts are set", func() {
 			hosts := []string{"cdn.example.test", "artifacts-cdn.example.test"}
 			output, err := renderNginxTemplate(testhelpers.HelmValues{
 				Nginx: &testhelpers.NginxValues{
@@ -429,17 +423,19 @@ var _ = Describe("Helm Template Nginx Configuration", func() {
 
 			configMap := extractNginxConfigMapSection(output)
 
+			Expect(configMap).To(ContainSubstring("map $upstream_http_location $redirect_denied"),
+				"Should render redirect allow-list map when hosts are configured")
+			Expect(configMap).To(ContainSubstring("if ($redirect_denied)"),
+				"Should guard @handle_redirect with redirect_denied")
+			Expect(configMap).To(ContainSubstring("return 502"),
+				"Should return 502 for denied redirect targets")
 			Expect(configMap).To(ContainSubstring(`cdn\.example\.test`),
 				"Should allow the configured redirect host")
 			Expect(configMap).To(ContainSubstring(`artifacts-cdn\.example\.test`),
 				"Should escape dots in redirectAllowHosts for exact host matching")
-			Expect(configMap).NotTo(ContainSubstring(`sonatype-repo-use1-p-red-hat-primary\.s3\.amazonaws\.com`),
-				"Explicit redirectAllowHosts should replace chart defaults in the rendered map")
-			Expect(configMap).NotTo(ContainSubstring(`storage\.googleapis\.com`),
-				"Explicit redirectAllowHosts should also replace the GCS default host")
 		})
 
-		It("should deny all redirects when redirectAllowHosts is empty", func() {
+		It("should allow all redirects when redirectAllowHosts is explicitly empty", func() {
 			emptyHosts := []string{}
 			output, err := renderNginxTemplate(testhelpers.HelmValues{
 				Nginx: &testhelpers.NginxValues{
@@ -457,16 +453,12 @@ var _ = Describe("Helm Template Nginx Configuration", func() {
 
 			configMap := extractNginxConfigMapSection(output)
 
-			Expect(configMap).To(ContainSubstring("map $upstream_http_location $redirect_denied"),
-				"Should still render the redirect map")
-			Expect(configMap).To(ContainSubstring("default 1"),
-				"Empty redirectAllowHosts should default-deny")
-			Expect(configMap).NotTo(ContainSubstring(`sonatype-repo-use1-p-red-hat-primary\.s3\.amazonaws\.com`),
-				"Empty list must not keep chart default hosts")
-			Expect(configMap).NotTo(ContainSubstring(`storage\.googleapis\.com`),
-				"Empty list must not keep the GCS default host")
-			Expect(configMap).To(ContainSubstring("if ($redirect_denied)"),
-				"Should still guard @handle_redirect")
+			Expect(configMap).To(ContainSubstring("location @handle_redirect"),
+				"Should still render @handle_redirect")
+			Expect(configMap).NotTo(ContainSubstring("map $upstream_http_location $redirect_denied"),
+				"Explicit empty redirectAllowHosts should disable host filtering")
+			Expect(configMap).NotTo(ContainSubstring("if ($redirect_denied)"),
+				"Explicit empty redirectAllowHosts should not guard @handle_redirect")
 		})
 
 		It("should NOT render @handle_redirect when allowList is empty", func() {

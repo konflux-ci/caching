@@ -113,24 +113,33 @@ sequenceDiagram
 
 ## Security: redirect host allow-list
 
-`@handle_redirect` follows the upstream `Location` header and caches the result. Before
-fetching, nginx classifies the Location with a `map` (`$redirect_denied`, default deny)
-and returns `502` unless the host is listed in `nginx.cache.redirectAllowHosts`.
+`@handle_redirect` follows the upstream `Location` header and caches the result. Host
+filtering is **opt-in**. Chart default `nginx.cache.redirectAllowHosts: []` follows
+any Location host. When operators set a concrete host list, nginx classifies the
+Location with a `map` (`$redirect_denied`, default deny) and returns `502` unless
+the host matches an entry.
 
-Chart defaults cover known production redirect targets:
+Konflux/production deployments should set hosts in **infra-deployments** (not chart
+defaults). Example:
 
-- Red Hat Nexus Cloud primary and DR S3 bucket hostnames
-  (`sonatype-repo-use1-p-red-hat-primary.s3.amazonaws.com`,
-  `sonatype-repo-usw2-p-red-hat-dr.s3.amazonaws.com`); see
-  [Predictable S3 Bucket URLs](https://help.sonatype.com/en/predictable-s3-bucket-urls.html)
-- `storage.googleapis.com` for Go module ZIP redirects from `proxy.golang.org`
-  (ring-0 artifact-registry-proxy)
+```yaml
+nginx:
+  cache:
+    redirectAllowHosts:
+      - sonatype-repo-use1-p-red-hat-primary.s3.amazonaws.com
+      - sonatype-repo-usw2-p-red-hat-dr.s3.amazonaws.com
+      - storage.googleapis.com
+```
+
+See [Predictable S3 Bucket URLs](https://help.sonatype.com/en/predictable-s3-bucket-urls.html)
+for Nexus Cloud S3 hosts; `storage.googleapis.com` covers Go module ZIP redirects from
+`proxy.golang.org` (ring-0 artifact-registry-proxy).
 
 This is hostname string matching only. Relative Locations, other schemes, and hosts not
-on the list are rejected. An empty `redirectAllowHosts` with a non-empty path `allowList`
-rejects every redirect (`502`). Setting `redirectAllowHosts` in values **replaces** the
-chart default list (Helm does not merge arrays), so include every required host when
-overriding for another Nexus tenant or CDN.
+on the list are rejected when the list is non-empty. Setting `redirectAllowHosts`
+**replaces** the full list (Helm does not merge arrays). **Breakglass:** set
+`redirectAllowHosts: []` to disable host filtering quickly if hardening breaks
+production.
 
 ## Cache Configuration
 
@@ -140,7 +149,7 @@ overriding for another Nexus tenant or CDN.
 | `nginx.cache.size` | `1024` MiB | `1024` MiB | Maximum disk cache size |
 | `inactive` | `7d` (hardcoded) | `7d` | Evict items not accessed within this period |
 | `nginx.cache.allowList` | `[]` | configured | URL patterns routed through redirect caching |
-| `nginx.cache.redirectAllowHosts` | Nexus S3 primary+DR + `storage.googleapis.com` | same or override | Hosts allowed as redirect targets |
+| `nginx.cache.redirectAllowHosts` | `[]` (allow all) | set in infra-deployments | Opt-in host allow-list; `[]` disables |
 | `nginx.subFilters` | `[]` | configured | Response body rewrites; see [below](#response-body-rewrites-nginxsubfilters) |
 
 > **Note:** Even with a 30-day TTL, items not accessed for 7 days are evicted due to the

@@ -76,7 +76,7 @@ type NginxAuthValues struct {
 type NginxCacheValues struct {
 	AllowList []string `json:"allowList,omitempty"`
 	// RedirectAllowHosts is a pointer so unset (nil) keeps chart defaults while
-	// &[]string{} writes an empty list and replaces defaults (deny all redirects).
+	// &[]string{} writes an explicit empty list (allow all redirects — no host filtering).
 	RedirectAllowHosts *[]string `json:"redirectAllowHosts,omitempty"`
 	Size               int       `json:"size,omitempty"`
 	TTL                string    `json:"ttl,omitempty"`
