@@ -778,6 +778,15 @@
               },
               "description": "List of regex patterns for paths to cache"
             },
+            "redirectAllowHosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(\\*|[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*)$"
+              },
+              "description": "Hostnames allowed in upstream Location headers followed by @handle_redirect. Empty or [\"*\"] disables host filtering (allow all). A concrete host list enables default-deny. Items are \"*\" or hostnames (letters, digits, hyphens, dots). Setting the key replaces the full list (arrays are not merged)."
+            },
             "size": {
               "type": "integer",
               "minimum": 1,

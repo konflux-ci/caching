@@ -473,6 +473,13 @@ nginx:
     # Requests matching these patterns will be cached
     # Empty list means no caching (pass-through only)
     allowList: []
+    # Hostnames allowed as @handle_redirect Location targets (FIND-005).
+    # Opt-in hardening: empty list (default) or ["*"] follows any Location host.
+    # A non-empty host list enables default-deny (502 for hosts not listed).
+    # Setting this key replaces the full list (Helm does not merge arrays).
+    # Deploy-time example (infra-deployments): Nexus S3 primary+DR and
+    # storage.googleapis.com for ring-0 Go module proxy ZIP redirects.
+    redirectAllowHosts: []
     # Cache size in megabytes
     size: 1024
     # How long cached responses are considered fresh (nginx time format: 1d, 12h, 30m)

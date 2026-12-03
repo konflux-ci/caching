@@ -80,7 +80,27 @@ data:
         # to send a response. Applies to all proxy_pass locations, including
         # the named redirect handler where large artifacts are fetched and cached.
         proxy_read_timeout {{ .Values.nginx.upstream.readTimeout }};
-        
+
+        {{- /* Opt-in FIND-005 hardening: empty list or ["*"] = allow any Location host. */}}
+        {{- $redirectAllowHosts := .Values.nginx.cache.redirectAllowHosts | default list }}
+        {{- $redirectAllowAll := or (eq (len $redirectAllowHosts) 0) (has "*" $redirectAllowHosts) }}
+        {{- if and .Values.nginx.cache.allowList (not $redirectAllowAll) }}
+        # Allow-list redirect targets before @handle_redirect fetches them
+        # (KFLUXVNGD-1240 / FIND-005). Default deny; first matching regex wins.
+        # Host string match only — does not resolve DNS.
+        map $upstream_http_location $redirect_denied {
+            default 1;
+
+            {{- range $redirectAllowHosts }}
+            {{- /* Escape regex metacharacters so operator hostnames are matched literally.
+                 Quote/semicolon/newline injection is blocked by values.schema.json
+                 (hostname or "*" only); that schema is the injection boundary. */}}
+            {{- $hostRegex := . | replace "\\" "\\\\" | replace "." "\\." | replace "+" "\\+" | replace "*" "\\*" | replace "?" "\\?" | replace "|" "\\|" | replace "(" "\\(" | replace ")" "\\)" | replace "[" "\\[" | replace "]" "\\]" | replace "{" "\\{" | replace "}" "\\}" | replace "^" "\\^" | replace "$" "\\$" }}
+            "~*^https?://([^/?#]*@)?{{ $hostRegex }}\.?(:\d+)?([/?#]|$)" 0;
+            {{- end }}
+        }
+        {{- end }}
+
         # Metrics endpoint for access-log-exporter to scrape basic NGINX stats.
         # Provides connection and request counts for the nginx_up metric.
         server {
@@ -212,6 +232,13 @@ data:
             # Fetches the redirect target and caches the response keyed on the
             # original request URI (not the redirect target URL).
             location @handle_redirect {
+                {{- if not $redirectAllowAll }}
+                # Refuse Location targets not on nginx.cache.redirectAllowHosts
+                if ($redirect_denied) {
+                    return 502;
+                }
+                {{- end }}
+
                 # Capture the redirect target URL from the upstream's Location header
                 set $redirect_url $upstream_http_location;
                 proxy_pass $redirect_url;
