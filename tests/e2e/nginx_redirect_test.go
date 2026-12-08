@@ -12,21 +12,28 @@ import (
 
 var _ = Describe("Nginx Redirect Interception Tests", Label("nginx"), Ordered, Serial, func() {
 	var (
-		backendURL string
-		client     *http.Client
+		backendURL  string
+		backendHost string
+		client      *http.Client
 	)
 
 	BeforeAll(func() {
 		backendURL = testhelpers.GetNginxTestBackendURL()
+		parsed, err := url.Parse(backendURL)
+		Expect(err).NotTo(HaveOccurred())
+		backendHost = parsed.Hostname()
+		Expect(backendHost).NotTo(BeEmpty())
 
-		err := testhelpers.ConfigureSquidWithHelm(ctx, clientset, testhelpers.SquidHelmValues{
+		redirectHosts := []string{backendHost}
+		err = testhelpers.ConfigureSquidWithHelm(ctx, clientset, testhelpers.SquidHelmValues{
 			Nginx: &testhelpers.NginxValues{
 				Enabled: true,
 				Upstream: &testhelpers.NginxUpstreamValues{
 					URL: backendURL,
 				},
 				Cache: &testhelpers.NginxCacheValues{
-					AllowList: []string{"^/redirect"},
+					AllowList:          []string{"^/redirect"},
+					RedirectAllowHosts: &redirectHosts,
 				},
 			},
 		})
@@ -109,5 +116,43 @@ var _ = Describe("Nginx Redirect Interception Tests", Label("nginx"), Ordered, S
 		resp3.Body.Close()
 		Expect(resp3.StatusCode).To(Equal(http.StatusForbidden),
 			"Banned request should return 403, not cached 200")
+	})
+
+	DescribeTable("should reject redirect targets not on redirectAllowHosts",
+		func(target string) {
+			reqURL := testhelpers.GetNginxURL() + "/redirect?url=" + url.QueryEscape(target) +
+				"&" + generateCacheBuster("deny-"+target)
+
+			resp, err := client.Get(reqURL)
+			Expect(err).NotTo(HaveOccurred())
+			defer resp.Body.Close()
+
+			Expect(resp.StatusCode).To(Equal(http.StatusBadGateway),
+				"Redirect target %q should be rejected with 502", target)
+		},
+		Entry("unlisted host", "http://evil.example/"),
+		Entry("other tenant S3 host", "http://sonatype-repo-use1-p-other-tenant-primary.s3.amazonaws.com/"),
+		Entry("relative location", "/relative"),
+		Entry("protocol-relative location", "//127.0.0.1/"),
+	)
+
+	// stub_status on :8081 is reachable from inside the nginx pod. Default-deny
+	// must yield 502 without an "Active connections" body.
+	It("should not fetch stub_status via loopback Location", func() {
+		target := "http://127.0.0.1:8081/stub_status"
+		reqURL := testhelpers.GetNginxURL() + "/redirect?url=" + url.QueryEscape(target) +
+			"&" + generateCacheBuster("deny-stub-status")
+
+		resp, err := client.Get(reqURL)
+		Expect(err).NotTo(HaveOccurred())
+		defer resp.Body.Close()
+
+		body, err := io.ReadAll(resp.Body)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(resp.StatusCode).To(Equal(http.StatusBadGateway),
+			"Loopback redirect to stub_status must be rejected")
+		Expect(string(body)).NotTo(ContainSubstring("Active connections"),
+			"stub_status must not have been fetched/cached")
 	})
 })
